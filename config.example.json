@@ -1,0 +1,27 @@
+{
+  "db_path": "data/netmon.db",
+  "interval_seconds": 30,
+  "gateway": "auto",
+  "ping_count": 3,
+  "ping_timeout_seconds": 2,
+  "packet_loss_degraded_pct": 25.0,
+  "targets": [
+    { "name": "Cloudflare", "host": "1.1.1.1" },
+    { "name": "Google DNS", "host": "8.8.8.8" },
+    { "name": "Seznam.cz", "host": "seznam.cz" }
+  ],
+  "dns_checks": [
+    { "name": "Seznam.cz (systémový DNS)", "domain": "seznam.cz", "server": null },
+    { "name": "Cloudflare (1.1.1.1)", "domain": "seznam.cz", "server": "1.1.1.1" }
+  ],
+  "dns_timeout_seconds": 3,
+  "traceroute_on_outage": true,
+  "traceroute_target": "1.1.1.1",
+  "traceroute_cooldown_seconds": 300,
+  "traceroute_max_hops": 20,
+  "speedtest_enabled": false,
+  "speedtest_interval_seconds": 3600,
+  "speedtest_url": "https://speed.cloudflare.com/__down?bytes=10000000",
+  "speedtest_timeout_seconds": 20,
+  "retention_days": 90
+}

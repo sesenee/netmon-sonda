@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Local config & collected data
+config.json
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.log
+
+# Generated reports & temporary charts
+*.pdf
+reports/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/

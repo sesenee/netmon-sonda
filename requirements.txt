@@ -1,0 +1,5 @@
+# Závislosti pro generování PDF reportů a pokročilé DNS testy.
+# Samotný monitoring (netmon.py) funguje i bez těchto knihoven (čistý Python 3).
+fpdf2>=2.7.0
+matplotlib>=3.7.0
+dnspython>=2.4.0
