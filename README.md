@@ -12,7 +12,8 @@
 - **Externí servery** – výchozí cíle `1.1.1.1` (Cloudflare), `8.8.8.8` (Google DNS) a `seznam.cz` (odezva i ztrátovost paketů / packet loss).
 - **DNS testy** – kontroluje překlad domén přes systémový DNS i nezávislý server `1.1.1.1`.
 - **Automatický `traceroute` při výpadku** – uloží přesnou trasu a IP adresu uzlu, na kterém se provoz zastavil (příloha pro technika ISP).
-- **Volitelný speedtest** – vypnutý ve výchozím nastavení, aby zbytečně nezatěžoval linku (lze zapnout v `config.json`).
+- **Live webový dashboard (`web.py`)** – tmavé rozhraní s živou cestou paketu, interaktivními grafy (bez CDN – funguje i offline bez internetu!), testy sítě a stažením PDF jedním kliknutím.
+- **Volitelný speedtest** – vypnutý ve výchozím nastavení, aby zbytečně nezatěžoval linku (lze zapnout v `config.json` nebo spustit ručně z webu).
 
 ---
 
@@ -48,7 +49,7 @@ Skript `install.sh`:
 2. vytvoří Python virtuální prostředí `.venv` a nainstaluje knihovny z `requirements.txt`,
 3. zkopíruje `config.example.json` do `config.json`,
 4. provede jedno testovací měření,
-5. s parametrem `--service` spustí sondu jako službu na pozadí (`systemd`), která se automaticky zapne i po restartu / výpadku proudu.
+5. s parametrem `--service` spustí sondu i **live webový dashboard** (`http://<IP-raspberry>:8080`) jako služby na pozadí (`systemd`), které se automaticky zapnou i po restartu / výpadku proudu.
 
 ### Ruční spuštění bez služby
 
@@ -56,7 +57,16 @@ Skript `install.sh`:
 .venv/bin/python netmon.py --once        # jedno testovací měření
 .venv/bin/python netmon.py --status      # rychlý přehled dat v databázi
 .venv/bin/python netmon.py               # nepřetržité měření v terminálu
+.venv/bin/python web.py --port 8080      # live webový dashboard na http://localhost:8080
 ```
+
+### Live webový dashboard (`web.py`)
+
+Dashboard funguje **plně offline bez externích CDN** (grafy jsou kreslené přes HTML5 Canvas), takže zůstává dostupný v domácí síti i v okamžiku výpadku internetu:
+- **Přehled & Cesta paketu** – živý stav (Sonda → Router → Externí servery → DNS), 4 KPI karty, interaktivní časová osa, graf latence a packet lossu s tooltipem po najetí myší, podíl chyb ISP vs. LAN a rozložení výpadků podle hodiny dne.
+- **Události & Traceroute** – filtrovatelná historie incidentů a uložené výpisy `traceroute`.
+- **Síťové testy** – spuštění rychlého ping, traceroute, DNS testu nebo speedtestu přímo z prohlížeče.
+- **Report & Reklamace ISP** – hotový text pro e-mail i krátkou zprávu do chatu (do 500 znaků) a stažení **PDF / CSV** reportu jedním kliknutím.
 
 *(Samotný sběr dat v `netmon.py` funguje i v čistém Pythonu 3 bez doinstalovaných knihoven – `dnspython` je potřeba jen pro dotazy na konkrétní DNS server a `fpdf2` + `matplotlib` pro tvorbu PDF reportu.)*
 
@@ -81,6 +91,7 @@ Nechcete čekat 7 dní, abyste viděli výsledný report? Vygenerujte si ukázko
 ```bash
 .venv/bin/python demo.py --db data/demo.db --days 7
 .venv/bin/python report.py --db data/demo.db --out reports/demo-reklamace.pdf --isp "Ukázkový ISP s.r.o."
+.venv/bin/python web.py --db data/demo.db --port 8080   # živý dashboard s demo daty
 ```
 
 ---
@@ -88,10 +99,11 @@ Nechcete čekat 7 dní, abyste viděli výsledný report? Vygenerujte si ukázko
 ## Užitečné příkazy pro správu služby
 
 ```bash
-sudo systemctl status netmon       # stav služby
-sudo journalctl -u netmon -f       # živé logy měření
-sudo systemctl restart netmon      # restart po úpravě config.json
-sudo systemctl disable --now netmon # zastavení a vypnutí po startu
+sudo systemctl status netmon netmon-web         # stav služeb
+sudo journalctl -u netmon -f                    # živé logy měření
+sudo journalctl -u netmon-web -f                # logy webového dashboardu
+sudo systemctl restart netmon netmon-web        # restart po úpravě config.json
+sudo systemctl disable --now netmon netmon-web  # zastavení a vypnutí po startu
 ```
 
 ---

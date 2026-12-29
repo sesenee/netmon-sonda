@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>netmon-sonda · Live diagnostika internetu</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-ico">📡</div>
+      <div>
+        <h1>netmon-sonda · Live monitor internetu</h1>
+        <div class="brand-sub">
+          Brána <span class="mono" id="hdrGwIp">{{ settings.gateway }}</span> →
+          WAN <span class="mono">{{ settings.wan_ip }}</span> ·
+          <span id="hdrUpdated">načítám…</span>
+        </div>
+      </div>
+    </div>
+    <div class="top-controls">
+      <div class="pills" id="periodPills">
+        <button class="pill" data-period="1h">1 h</button>
+        <button class="pill" data-period="6h">6 h</button>
+        <button class="pill active" data-period="24h">24 h</button>
+        <button class="pill" data-period="7d">7 dní</button>
+        <button class="pill" data-period="30d">30 dní</button>
+        <button class="pill" data-period="all">Vše</button>
+      </div>
+      <button class="btn btn-primary" id="btnProbeNow">⚡ Změřit teď</button>
+      <button class="btn" id="btnRefresh">↻ Obnovit</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="mainTabs">
+    <button class="tab active" data-tab="overview">📊 Přehled &amp; Cesta paketu</button>
+    <button class="tab" data-tab="events">📜 Události &amp; Traceroute <span class="tab-badge" id="badgeEvents">–</span></button>
+    <button class="tab" data-tab="tests">🧪 Síťové testy</button>
+    <button class="tab" data-tab="report">📄 Report &amp; Reklamace ISP</button>
+  </nav>
+
+  <!-- ==================== TAB 1: OVERVIEW ==================== -->
+  <section class="tab-pane active" id="tab-overview">
+    <div class="status-banner status-ok" id="statusBanner">
+      <div>
+        <div class="status-title" id="statusTitle">Načítám aktuální stav sítě…</div>
+        <div class="muted" id="statusSub">Analyzuji naměřená data ze SQLite databáze ({{ settings.db_name }})</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="badge b-info" id="liveBadge">LIVE: 15 s</span>
+        <span class="badge b-muted" id="ageBadge">Stáří: –</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">🧭 Živá cesta paketu — kde vzniká problém?</h2>
+        <span class="muted" id="liveTimestamp">Poslední měření: –</span>
+      </div>
+      <div class="path-wrap" id="packetPath">
+        <div class="hop-node ok" id="node-rpi">
+          <div class="hop-step">1. Monitorovací uzel</div>
+          <div class="hop-name">Sonda (RPi / Linux)</div>
+          <div class="hop-ip">interval {{ settings.interval_seconds }} s</div>
+          <div class="hop-metrics">
+            <span class="hop-ms" id="ms-rpi">OK</span>
+            <span class="hop-loss badge b-info" id="loss-rpi">Aktivní</span>
+          </div>
+        </div>
+        <div class="hop-node" id="node-router">
+          <div class="hop-step">2. Lokální síť (LAN)</div>
+          <div class="hop-name">Domácí brána (router)</div>
+          <div class="hop-ip" id="ip-router">{{ settings.gateway }}</div>
+          <div class="hop-metrics">
+            <span class="hop-ms" id="ms-router">–</span>
+            <span class="hop-loss badge b-muted" id="loss-router">–</span>
+          </div>
+        </div>
+        <div class="hop-node" id="node-wan">
+          <div class="hop-step">3. Za routerem (ISP)</div>
+          <div class="hop-name">Externí servery</div>
+          <div class="hop-ip" id="ip-wan">{{ settings.wan_ip }} / 8.8.8.8</div>
+          <div class="hop-metrics">
+            <span class="hop-ms" id="ms-wan">–</span>
+            <span class="hop-loss badge b-muted" id="loss-wan">–</span>
+          </div>
+        </div>
+        <div class="hop-node" id="node-dns">
+          <div class="hop-step">4. Překlad domén</div>
+          <div class="hop-name">DNS servery</div>
+          <div class="hop-ip" id="ip-dns">{{ settings.dns_label }}</div>
+          <div class="hop-metrics">
+            <span class="hop-ms" id="ms-dns">–</span>
+            <span class="hop-loss badge b-muted" id="loss-dns">–</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-4">
+      <div class="kpi" style="--kpi-color:#ef4444">
+        <div class="kpi-label">Doba problémů v období</div>
+        <div class="kpi-val" id="kpiDowntime">–</div>
+        <div class="kpi-sub" id="kpiAvailability">Dostupnost: –</div>
+      </div>
+      <div class="kpi" style="--kpi-color:#f59e0b">
+        <div class="kpi-label">Incidenty mimo LAN (ISP)</div>
+        <div class="kpi-val" id="kpiIspInc">–</div>
+        <div class="kpi-sub" id="kpiOutageDetail">–</div>
+      </div>
+      <div class="kpi" style="--kpi-color:#a855f7">
+        <div class="kpi-label">Průměrná odezva (EXT)</div>
+        <div class="kpi-val" id="kpiExtMs">–</div>
+        <div class="kpi-sub" id="kpiGwMs">Domácí brána: –</div>
+      </div>
+      <div class="kpi" style="--kpi-color:#22c55e">
+        <div class="kpi-label">Podíl chyb na straně ISP</div>
+        <div class="kpi-val" id="kpiIspShare">–</div>
+        <div class="kpi-sub" id="kpiLanDetail">–</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">⏱️ Časová osa výpadků — kdy přesně co nastalo</h2>
+        <span class="muted">Najeď myší na osu nebo grafy pro přesný čas (HH:MM:SS) a hodnoty</span>
+      </div>
+      <div class="chart-box timeline-box"><canvas id="timelineChart"></canvas></div>
+      <div class="chart-legend">
+        <span class="leg-item"><span class="leg-dot" style="background:#22c55e"></span>V pořádku (OK)</span>
+        <span class="leg-item"><span class="leg-dot" style="background:#f59e0b"></span>Degradace / Packet loss</span>
+        <span class="leg-item"><span class="leg-dot" style="background:#ef4444"></span>Výpadek ISP / DNS</span>
+        <span class="leg-item"><span class="leg-dot" style="background:#38bdf8"></span>Lokální síť / Router (LAN)</span>
+      </div>
+      <div class="incident-chips" id="incidentChips"></div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📈 Odezva (Latence v ms)</h2>
+          <span class="muted" id="chartPointsLabel">–</span>
+        </div>
+        <div class="chart-box"><canvas id="latencyChart"></canvas></div>
+        <div class="chart-legend">
+          <span class="leg-item"><span class="leg-dot" style="background:#38bdf8"></span>Domácí brána (router)</span>
+          <span class="leg-item"><span class="leg-dot" style="background:#a855f7"></span>Externí cíle (průměr)</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">📉 Ztrátovost paketů (Packet Loss %)</h2>
+          <span class="muted">Červená = externí cíle · Modrá = domácí brána</span>
+        </div>
+        <div class="chart-box"><canvas id="lossChart"></canvas></div>
+        <div class="chart-legend">
+          <span class="leg-item"><span class="leg-dot" style="background:#ef4444"></span>Ztráta externí cíle (%)</span>
+          <span class="leg-item"><span class="leg-dot" style="background:#38bdf8"></span>Ztráta brána (%)</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">⚖️ Kdo za problémy může (ISP vs. domácí síť)</h2>
+        </div>
+        <div id="verdictText" style="font-weight:700;margin-bottom:8px">–</div>
+        <div class="split-bar">
+          <div class="split-isp" id="splitIsp" style="width:0%"></div>
+          <div class="split-lan" id="splitLan" style="width:0%"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:12px">
+          <span id="splitIspLbl">ISP / DNS: –</span>
+          <span id="splitLanLbl">Domácí LAN: –</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Stav měření</th><th style="text-align:right">Počet</th></tr></thead>
+            <tbody id="catTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🕒 Rozložení problémů podle hodiny dne</h2>
+          <span class="muted">Odhaluje večerní přetížení linky</span>
+        </div>
+        <div class="hour-bars" id="hourBars"></div>
+        <div class="muted" style="margin-top:14px" id="longestOutageBox"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 2: EVENTS & TRACEROUTES ==================== -->
+  <section class="tab-pane" id="tab-events">
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">📜 Historie zaznamenaných incidentů</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <a class="btn btn-sm" id="btnCsvQuick" href="/api/report/csv?period=24h">⬇ Export CSV</a>
+          <button class="btn btn-sm" id="btnRefreshEvents">↻ Obnovit</button>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field" style="max-width:240px">
+          <label>Typ problému</label>
+          <select id="evStatus">
+            <option value="all">Všechny incidenty</option>
+            <option value="isp_outage">Výpadek internetu (ISP)</option>
+            <option value="degraded">Degradace / packet loss</option>
+            <option value="dns_failure">Výpadek DNS</option>
+            <option value="local_network">Lokální síť (router)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Hledat v poznámce</label>
+          <input type="text" id="evSearch" placeholder="např. Cloudflare, brána, DNS…">
+        </div>
+        <button class="btn btn-primary" id="btnFilterEvents">Filtrovat</button>
+      </div>
+      <div class="muted" id="evCountInfo" style="margin-bottom:8px"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Začátek</th>
+              <th>Konec</th>
+              <th>Trvání</th>
+              <th>Typ problému</th>
+              <th>Vzorků</th>
+              <th>Max ztráta</th>
+              <th>Poznámka</th>
+            </tr>
+          </thead>
+          <tbody id="eventsTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2 class="card-title">🔎 Uložené záznamy traceroute při výpadku</h2>
+      </div>
+      <div id="traceroutesBox" class="muted">Zatím žádné uložené traceroute výpisy.</div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: NETWORK TESTS ==================== -->
+  <section class="tab-pane" id="tab-tests">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🎯 Rychlý Ping test</h2>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label>Cíl měření</label>
+            <select id="pingTargetPreset">
+              <option value="1.1.1.1">Cloudflare (1.1.1.1)</option>
+              <option value="8.8.8.8">Google DNS (8.8.8.8)</option>
+              <option value="seznam.cz">Seznam.cz</option>
+              <option value="{{ settings.gateway }}">Domácí brána ({{ settings.gateway }})</option>
+              <option value="custom">Vlastní IP / doména…</option>
+            </select>
+          </div>
+          <div class="field" id="pingCustomWrap" style="display:none">
+            <label>Vlastní cíl</label>
+            <input type="text" id="pingTargetCustom" placeholder="např. 1.0.0.1">
+          </div>
+          <div class="field" style="max-width:100px">
+            <label>Paketů</label>
+            <input type="number" id="pingCount" value="10" min="1" max="20">
+          </div>
+          <button class="btn btn-primary" id="btnRunPing">▶ Spustit ping</button>
+        </div>
+        <div id="pingResultBox" class="muted">Připraveno k testu.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🗺️ Traceroute (trasa paketů)</h2>
+        </div>
+        <div class="form-row">
+          <div class="field">
+            <label>Cíl trasy</label>
+            <input type="text" id="traceTarget" value="1.1.1.1">
+          </div>
+          <div class="field" style="max-width:110px">
+            <label>Max hopů</label>
+            <input type="number" id="traceHops" value="12" min="4" max="20">
+          </div>
+          <button class="btn btn-primary" id="btnRunTrace">▶ Spustit trasu</button>
+        </div>
+        <div id="traceResultBox" class="muted">Ukáže síťový uzel, na kterém se ztrácí pakety.</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🌐 DNS test (systémový vs. Cloudflare vs. Google)</h2>
+          <button class="btn btn-primary btn-sm" id="btnRunDns">▶ Otestovat DNS</button>
+        </div>
+        <div id="dnsResultBox" class="muted">Porovná rychlost a dostupnost překladu domény <span class="mono">seznam.cz</span>.</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">🚀 Rychlost stahování (Speedtest)</h2>
+          <button class="btn btn-primary btn-sm" id="btnRunSpeed">▶ Spustit test</button>
+        </div>
+        <div id="speedResultBox" class="muted">Stáhne testovací soubor (výchozí 10 MB přes Cloudflare) a uloží výsledek do databáze.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 4: REPORT ==================== -->
+  <section class="tab-pane" id="tab-report">
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">📄 Generátor reklamace a PDF protokolu pro ISP</h2>
+          <div class="muted">Připraví PDF s grafy, CSV tabulku i hotový text zprávy pro reklamační oddělení.</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <a class="btn btn-ok" id="btnDownPdf" href="/api/report/pdf?period=7d">🖨️ Stáhnout PDF report</a>
+          <a class="btn" id="btnDownCsv" href="/api/report/csv?period=7d">⬇ Stáhnout CSV</a>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="field" style="max-width:190px">
+          <label>Období reportu</label>
+          <select id="repPeriod">
+            <option value="24h">Posledních 24 hodin</option>
+            <option value="7d" selected>Posledních 7 dní</option>
+            <option value="30d">Posledních 30 dní</option>
+            <option value="all">Celá historie měření</option>
+          </select>
+        </div>
+        <div class="field"><label>Jméno zákazníka</label><input id="repCustomer" placeholder="např. Jan Novák"></div>
+        <div class="field"><label>Poskytovatel (ISP)</label><input id="repIsp" placeholder="např. O2 / Vodafone / lokální ISP"></div>
+        <div class="field"><label>Adresa / číslo smlouvy</label><input id="repAddress" placeholder="Ulice 123, Město"></div>
+        <button class="btn btn-primary" id="btnGenReport">⚡ Přepočítat</button>
+      </div>
+
+      <div id="repSummaryStrip" class="advice-box">Připraveno k vygenerování souhrnu…</div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">✉️ Plný text reklamace (e-mail)</h2>
+          <button class="btn btn-primary btn-sm" id="btnCopyFull">📋 Kopírovat</button>
+        </div>
+        <textarea id="repFullText" rows="16" readonly></textarea>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2 class="card-title">💬 Krátká verze pro chat (<span id="repShortLen">0</span>/500 znaků)</h2>
+          <button class="btn btn-primary btn-sm" id="btnCopyShort">📋 Kopírovat</button>
+        </div>
+        <textarea id="repShortText" rows="7" readonly></textarea>
+        <div class="muted" style="margin-top:10px">
+          Tip: k reklamaci vždy přilož vygenerovaný <strong>PDF protokol</strong> stažený tlačítkem výše.
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="chart-tooltip" id="chartTooltip"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

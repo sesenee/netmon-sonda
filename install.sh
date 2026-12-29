@@ -41,21 +41,28 @@ mkdir -p "$APP_DIR/data" "$APP_DIR/reports"
 echo "==> Spouštím testovací měření..."
 "$APP_DIR/.venv/bin/python" "$APP_DIR/netmon.py" --config "$APP_DIR/config.json" --once
 
-# 5. Volitelná instalace systemd služby (běh 24/7 po startu Raspberry Pi)
+# 5. Volitelná instalace systemd služeb (běh 24/7 po startu Raspberry Pi + live dashboard)
 if [ "${1:-}" = "--service" ]; then
-  SERVICE_FILE="/etc/systemd/system/netmon.service"
-  echo "==> Instaluji systemd službu do $SERVICE_FILE..."
-  sed \
-    -e "s|__APP_DIR__|$APP_DIR|g" \
-    -e "s|__USER__|$(id -un)|g" \
-    "$APP_DIR/systemd/netmon.service" | sudo tee "$SERVICE_FILE" >/dev/null
+  for UNIT in netmon.service netmon-web.service; do
+    SERVICE_FILE="/etc/systemd/system/$UNIT"
+    echo "==> Instaluji systemd službu do $SERVICE_FILE..."
+    sed \
+      -e "s|__APP_DIR__|$APP_DIR|g" \
+      -e "s|__USER__|$(id -un)|g" \
+      "$APP_DIR/systemd/$UNIT" | sudo tee "$SERVICE_FILE" >/dev/null
+  done
   sudo systemctl daemon-reload
-  sudo systemctl enable --now netmon.service
-  echo "==> Služba netmon běží! Logy zobrazíš pomocí: sudo journalctl -u netmon -f"
+  sudo systemctl enable --now netmon.service netmon-web.service
+  IP_ADDR="$(hostname -I 2>/dev/null | awk '{print $1}' || echo '<IP-raspberry>')"
+  echo "==> Služby netmon a netmon-web běží!"
+  echo "==> Live dashboard: http://${IP_ADDR}:8080"
+  echo "==> Logy zobrazíš pomocí: sudo journalctl -u netmon -f"
 else
   echo ""
-  echo "Hotovo! Pro nepřetržitý běh po startu Raspberry Pi spusť:"
+  echo "Hotovo! Pro nepřetržitý běh po startu Raspberry Pi (včetně live dashboardu) spusť:"
   echo "  bash install.sh --service"
+  echo "Pro ruční spuštění live webového dashboardu:"
+  echo "  .venv/bin/python web.py --config config.json --port 8080"
   echo "Pro vygenerování PDF reportu po několika dnech měření:"
   echo "  .venv/bin/python report.py --db data/netmon.db --out reports/reklamace.pdf"
 fi

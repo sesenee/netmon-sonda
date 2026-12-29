@@ -16,6 +16,7 @@ from netmon import (
     parse_ping_output,
 )
 from report import build_pdf_report, group_incidents
+from web import create_app, validate_host
 
 
 class TestPingParsing(unittest.TestCase):
@@ -129,6 +130,63 @@ class TestDemoAndPdfReport(unittest.TestCase):
             self.assertTrue(pdf_path.exists())
             self.assertGreater(pdf_path.stat().st_size, 25_000)
             self.assertIn("poskytovatele", summary["verdict_title"].lower())
+
+
+class TestWebDashboard(unittest.TestCase):
+    def test_validate_host_blocks_injection(self) -> None:
+        self.assertEqual(validate_host("1.1.1.1"), "1.1.1.1")
+        self.assertEqual(validate_host("seznam.cz"), "seznam.cz")
+        self.assertIsNone(validate_host("1.1.1.1; rm -rf /"))
+        self.assertIsNone(validate_host("$(whoami)"))
+        self.assertIsNone(validate_host("-c"))
+        self.assertIsNone(validate_host(""))
+
+    def test_flask_endpoints_with_demo_db(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = Path(tmpdir) / "demo.db"
+            generate_demo_db(db_path, days=7, seed=99)
+
+            app = create_app(config_path=None, db_override=db_path)
+            app.config["TESTING"] = True
+            client = app.test_client()
+
+            res_home = client.get("/")
+            self.assertEqual(res_home.status_code, 200)
+            self.assertIn("Živá cesta paketu".encode("utf-8"), res_home.data)
+
+            res_ov = client.get("/api/overview?period=7d")
+            self.assertEqual(res_ov.status_code, 200)
+            ov = res_ov.get_json()
+            self.assertTrue(ov["ok"])
+            self.assertGreater(ov["stats"]["total_checks"], 1000)
+            self.assertGreater(len(ov["chart_points"]), 50)
+            self.assertGreater(len(ov["incidents"]), 3)
+
+            res_ev = client.get("/api/events?period=7d&status=isp_outage")
+            self.assertEqual(res_ev.status_code, 200)
+            ev = res_ev.get_json()
+            self.assertTrue(ev["ok"])
+            self.assertGreaterEqual(len(ev["traceroutes"]), 1)
+
+            res_rep = client.get("/api/report/summary?period=7d&customer=Jan&isp=ISP")
+            self.assertEqual(res_rep.status_code, 200)
+            rep = res_rep.get_json()
+            self.assertTrue(rep["ok"])
+            self.assertLessEqual(len(rep["short_text"]), 500)
+            self.assertIn("Reklamace", rep["full_text"])
+
+            res_csv = client.get("/api/report/csv?period=7d")
+            self.assertEqual(res_csv.status_code, 200)
+            self.assertIn("text/csv", res_csv.content_type)
+            self.assertGreater(len(res_csv.data), 1000)
+
+            res_pdf = client.get("/api/report/pdf?period=7d&customer=Jan&isp=ISP")
+            self.assertEqual(res_pdf.status_code, 200)
+            self.assertEqual(res_pdf.mimetype, "application/pdf")
+            self.assertTrue(res_pdf.data.startswith(b"%PDF-"))
+
+            res_bad = client.post("/api/tests/ping", json={"target": "1.1.1.1 && id"})
+            self.assertEqual(res_bad.status_code, 400)
 
 
 if __name__ == "__main__":
