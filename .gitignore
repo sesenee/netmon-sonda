@@ -18,6 +18,7 @@ data/
 # Generated reports & temporary charts
 *.pdf
 reports/
+youtube/
 
 # OS / editor
 .DS_Store

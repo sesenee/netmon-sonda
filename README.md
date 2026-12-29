@@ -4,6 +4,12 @@
 
 `netmon-sonda` je jednoduchý open-source nástroj pro Raspberry Pi (nebo jakýkoli Linux), který nepřetržitě hlídá vaši přípojku, **dokáže oddělit chybu domácí sítě od chyby poskytovatele (ISP)** a jedním příkazem vygeneruje přehledný **PDF protokol pro reklamaci**.
 
+![netmon-sonda – přehled](docs/thumbnail.png)
+
+### Live webový dashboard (offline-safe, bez externích CDN)
+
+![Ukázka live webového dashboardu netmon-sonda](docs/dashboard.png)
+
 ---
 
 ## Co sonda měří
@@ -27,6 +33,10 @@ Po 7–14 dnech měření vygenerujete PDF dokument připravený k odeslání na
 - **Graf výpadků podle hodiny dne** – okamžitě odhalí večerní přetížení (např. 19:00–22:00).
 - **Tabulka všech incidentů** (začátek, konec, trvání, typ chyby, ztráta paketů).
 - **Technická příloha s výpisy `traceroute`** pro síťového technika.
+
+<p align="center">
+  <img src="docs/pdf-report.png" alt="Ukázka vygenerovaného PDF reportu pro reklamaci" width="540">
+</p>
 
 ---
 
